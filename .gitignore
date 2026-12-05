@@ -18,3 +18,12 @@ memory_db/
 
 *.log
 .pytest_cache/
+
+/frontend/node_modules/
+/frontend/dist/
+/frontend/wailsjs/
+/build/bin/
+.DS_Store
+
+/frontend/package.json.md5
+/build/darwin/Info.dev.plist
