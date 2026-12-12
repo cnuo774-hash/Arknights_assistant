@@ -2,17 +2,11 @@ package rag
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"math"
-	"os"
-	"path/filepath"
-	"sync"
 	"time"
 
 	"github.com/cnuo774-hash/Arknights_assistant/internal/provider"
-	"github.com/cnuo774-hash/Arknights_assistant/internal/session"
 )
 
 type embedder interface {
@@ -30,7 +24,7 @@ type Retriever struct {
 	index    *Index
 	embed    embedder
 	remote   vectorDB
-	cache    string
+	cache    embeddingCache
 	initGate chan struct{}
 	vectors  [][]float64
 	synced   bool
@@ -48,13 +42,8 @@ func NewRetriever(index *Index, embedding, vector provider.Endpoint, cacheDir st
 		return r
 	}
 	r.embed = provider.Embedder{Endpoint: embedding}
-	digest := sha256.New()
-	fmt.Fprintf(digest, "v2\x00%s\x00%s\x00%s", embedding.Provider, embedding.URL, embedding.Model)
-	for _, c := range index.chunks {
-		fmt.Fprintf(digest, "\x00%s", c.SemanticText())
-	}
-	scope := fmt.Sprintf("%x", digest.Sum(nil)[:12])
-	r.cache = filepath.Join(cacheDir, "embeddings-"+scope+".json")
+	var scope string
+	r.cache, scope = cacheFor(cacheDir, embedding, index.chunks)
 	if vector.Provider != "local" && vector.Provider != "" {
 		r.remote = &provider.VectorDB{Endpoint: vector, Scope: scope}
 	}
@@ -73,59 +62,18 @@ func (r *Retriever) Search(ctx context.Context, query string) Result {
 	return Result{Chunks: r.index.selectChunks(fuse(lexical, dense)), Mode: "混合", Warning: warning}
 }
 
-func (i *Index) selectChunks(ranked []scored) []Chunk {
-	chunks := []Chunk{}
-	bySource := map[string]int{}
-	for _, hit := range ranked {
-		chunk := i.chunks[hit.Doc]
-		if bySource[chunk.URL] >= 2 {
-			continue
-		}
-		chunks = append(chunks, chunk)
-		bySource[chunk.URL]++
-		if len(chunks) == 5 {
-			break
-		}
-	}
-	return chunks
-}
-
-func fuse(lexical, dense []scored) []scored {
-	scores := map[int]float64{}
-	for rank, hit := range lexical[:min(len(lexical), 15)] {
-		scores[hit.Doc] += 3.0 / float64(rank+12)
-	}
-	for rank, hit := range dense[:min(len(dense), 15)] {
-		scores[hit.Doc] += 1.0 / float64(rank+12)
-	}
-	// Strong exact-term evidence keeps its first place while semantic recall still
-	// contributes candidates below it. Weak lexical matches compete normally.
-	if len(lexical) == 1 || (len(lexical) > 1 && lexical[0].Score >= 1.18*lexical[1].Score) {
-		scores[lexical[0].Doc] += 1
-	}
-	return sorted(scores)
-}
-
 func (r *Retriever) dense(ctx context.Context, query string) ([]scored, string) {
 	ctx, cancel := context.WithTimeout(ctx, 65*time.Second)
 	defer cancel()
-	var vectors [][]float64
-	var warning string
-	var queryVectors [][]float64
-	var initErr, queryErr error
-	var wg sync.WaitGroup
-	wg.Go(func() { vectors, warning, initErr = r.initialize(ctx) })
-	wg.Go(func() { queryVectors, queryErr = r.embed.Embed(ctx, []string{query}) })
-	wg.Wait()
-	if initErr != nil {
-		return nil, "语义索引暂不可用，已使用关键词检索：" + initErr.Error()
-	}
-	if queryErr != nil {
-		return nil, "查询向量暂不可用，已使用关键词检索：" + queryErr.Error()
+	// Probe with just the query before starting a potentially costly corpus build.
+	queryVectors, err := r.embed.Embed(ctx, []string{query})
+	if err != nil {
+		return nil, "查询向量暂不可用，已使用关键词检索：" + err.Error()
 	}
 	queryVector := queryVectors[0]
-	if len(queryVector) != len(vectors[0]) {
-		return nil, "查询向量维度已变化，请检查嵌入模型配置"
+	vectors, warning, err := r.initialize(ctx, len(queryVector))
+	if err != nil {
+		return nil, "语义索引暂不可用，已使用关键词检索：" + err.Error()
 	}
 	if r.remote != nil && warning == "" {
 		ids, err := r.remote.Search(ctx, queryVector, 15)
@@ -155,30 +103,22 @@ func (r *Retriever) dense(ctx context.Context, query string) ([]scored, string) 
 	return sorted(scores), warning
 }
 
-func (r *Retriever) initialize(ctx context.Context) ([][]float64, string, error) {
+func (r *Retriever) initialize(ctx context.Context, dimension int) ([][]float64, string, error) {
 	select {
 	case r.initGate <- struct{}{}:
 		defer func() { <-r.initGate }()
 	case <-ctx.Done():
 		return nil, "", ctx.Err()
 	}
-	chunks := r.index.chunks
 	if r.vectors == nil {
-		var vectors [][]float64
-		if raw, err := os.ReadFile(r.cache); err == nil {
-			if json.Unmarshal(raw, &vectors) != nil || provider.ValidateVectors(vectors, len(chunks)) != nil {
-				vectors = nil
-			}
-		}
-		if vectors == nil {
-			var err error
-			vectors, err = r.embedCorpus(ctx)
-			if err != nil {
-				return nil, "", err
-			}
-			_ = session.WriteJSON(r.cache, vectors)
+		vectors, err := r.embedCorpus(ctx, dimension)
+		if err != nil {
+			return nil, "", err
 		}
 		r.vectors = vectors
+	}
+	if len(r.vectors[0]) != dimension {
+		return nil, "", fmt.Errorf("查询向量维度变化，请检查模型配置后重新保存")
 	}
 	if r.remote != nil && !r.synced {
 		remoteCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
@@ -189,43 +129,6 @@ func (r *Retriever) initialize(ctx context.Context) ([][]float64, string, error)
 		r.synced = true
 	}
 	return r.vectors, "", nil
-}
-
-func (r *Retriever) embedCorpus(ctx context.Context) ([][]float64, error) {
-	const batchSize = 8 // Also works with DashScope's small text-embedding batch limit.
-	const workers = 4
-	chunks := r.index.chunks
-	vectors := make([][]float64, len(chunks))
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	var wg sync.WaitGroup
-	var firstErr error
-	var errorOnce sync.Once
-	for worker := range workers {
-		wg.Go(func() {
-			for start := worker * batchSize; start < len(chunks) && ctx.Err() == nil; start += workers * batchSize {
-				end := min(start+batchSize, len(chunks))
-				texts := make([]string, 0, end-start)
-				for _, chunk := range chunks[start:end] {
-					texts = append(texts, chunk.SemanticText())
-				}
-				batch, err := r.embed.Embed(ctx, texts)
-				if err != nil {
-					errorOnce.Do(func() { firstErr = err; cancel() })
-					return
-				}
-				copy(vectors[start:end], batch)
-			}
-		})
-	}
-	wg.Wait()
-	if firstErr != nil {
-		return nil, firstErr
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	return vectors, provider.ValidateVectors(vectors, len(chunks))
 }
 
 func (r *Retriever) syncRemote(ctx context.Context) error {

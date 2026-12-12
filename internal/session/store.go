@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/cnuo774-hash/Arknights_assistant/internal/storage"
 )
 
 type Source struct {
@@ -18,10 +20,11 @@ type Source struct {
 }
 
 type Message struct {
-	Role    string   `json:"role"`
-	Content string   `json:"content"`
-	Sources []Source `json:"sources,omitempty"`
-	Status  string   `json:"status,omitempty"`
+	Role        string   `json:"role"`
+	Content     string   `json:"content"`
+	Sources     []Source `json:"sources,omitempty"`
+	Status      string   `json:"status,omitempty"`
+	InputTokens int      `json:"inputTokens,omitempty"`
 }
 
 type Conversation struct {
@@ -106,33 +109,9 @@ func (s *Store) Delete(id string) error {
 }
 
 func (s *Store) save(next []Conversation) error {
-	if err := WriteJSON(s.path, next); err != nil {
+	if err := storage.WriteJSON(s.path, next); err != nil {
 		return err
 	}
 	s.all = next
 	return nil
-}
-
-func WriteJSON(path string, value any) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	file, err := os.CreateTemp(dir, ".write-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(file.Name())
-	err = json.NewEncoder(file).Encode(value)
-	if err == nil {
-		err = file.Sync()
-	}
-	closeErr := file.Close()
-	if err != nil {
-		return err
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	return os.Rename(file.Name(), path)
 }

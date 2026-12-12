@@ -90,7 +90,7 @@ func TestWorkflowStreamsOneGeneration(t *testing.T) {
 		{Role: "assistant", Content: "中断输出", Status: "cancelled"},
 	}
 	err := a.Answer(t.Context(), history, "那二技能呢",
-		func(sources []session.Source, _ rag.Result) {
+		func(sources []session.Source, _ rag.Result, _ int) {
 			if len(sources) != 1 {
 				t.Fatal(sources)
 			}

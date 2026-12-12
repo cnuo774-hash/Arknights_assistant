@@ -16,6 +16,7 @@ func TestResolveProtocols(t *testing.T) {
 		{"chat", "auto", "https://generativelanguage.googleapis.com/v1beta/models/gemini:streamGenerateContent?alt=sse", "gemini", "https://generativelanguage.googleapis.com/v1beta"},
 		{"chat", "auto", "http://[::1]:11434/api/chat", "ollama", "http://[::1]:11434/api"},
 		{"chat", "auto", "http://localhost:11434/v1/chat/completions", "openai", "http://localhost:11434/v1"},
+		{"embedding", "auto", "https://dashscope.aliyuncs.com/compatible-mode/", "dashscope", "https://dashscope.aliyuncs.com/compatible-mode/v1"},
 		{"chat", "auto", "https://dashscope-intl.aliyuncs.com", "dashscope", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"},
 		{"chat", "auto", "https://api.deepseek.com", "deepseek", "https://api.deepseek.com/v1"},
 		{"chat", "auto", "https://api.siliconflow.cn/v1", "siliconflow", "https://api.siliconflow.cn/v1"},

@@ -4,7 +4,9 @@
 
 - 在 `internal/agent/` 编排回答流程，在 `internal/rag/` 处理分块、检索和融合。
 - 在 `internal/provider/` 处理供应商协议。新增供应商时，用本地 HTTP 测试服务器检查请求和流格式。
-- 用户状态写入 `internal/session/` 管理的文件。检索内容来自 `data/` 中由维护者更新的文本。
+- 在 `internal/session/` 管理本地会话，持久化使用 `internal/storage/` 的原子写入。不要将用户的密钥、记录或缓存加入版本库。
+- `internal/knowledge/` 负责生成与校验干员快照，更新内置资料用 `go run ./cmd/update-kb`。手写攻略单独维护。旧版向量迁移清单 `internal/rag/v2-inputs.json.gz` 固定对应 `047ee66`，更新知识库时不要改动。
+- 在根目录的 `chat.go`、`knowledge.go` 和 `settings.go` 维护 Wails 绑定。前端的会话和知识库事件分别由 `useChat` 与 `useKnowledge` 处理。
 - 变更检索策略时，同时比较召回率、排序与送入模型的上下文长度。使用 `docs/evaluation.md` 的命令复现。
 - 前端构建后运行 `go test -race ./...` 和 `go vet ./...`。流式相关修改应覆盖中断、取消和跨会话切换。
 

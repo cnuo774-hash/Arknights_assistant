@@ -118,6 +118,9 @@ func Resolve(kind string, cfg Endpoint) (Endpoint, error) {
 		path = stripSuffix(path, "/query", "/vectors/upsert")
 	default:
 		path = stripSuffix(path, "/chat/completions", "/embeddings", "/models")
+		if cfg.Provider == "dashscope" && strings.HasSuffix(path, "/compatible-mode") {
+			path += "/v1"
+		}
 		if path == "" {
 			base, _ := url.Parse(defaultURLs[cfg.Provider])
 			path = base.Path

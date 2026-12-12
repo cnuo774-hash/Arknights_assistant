@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"net/url"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"unicode/utf8"
 )
@@ -28,13 +27,6 @@ type Chunk struct {
 
 func (c Chunk) Context() string {
 	return c.Title + "\n" + c.Keywords + "\n" + c.Text
-}
-
-func (c Chunk) SemanticText() string {
-	if c.Title == "" {
-		return c.Text
-	}
-	return c.Title + "。 " + c.Text
 }
 
 func Load(fsys fs.FS) ([]Article, error) {
@@ -76,49 +68,6 @@ func Load(fsys fs.FS) ([]Article, error) {
 		return nil, fmt.Errorf("缺少内置知识库条目")
 	}
 	return articles, nil
-}
-
-var sentences = regexp.MustCompile(`[^。！？；\n]+[。！？；]*|[。！？；]+`)
-
-// Split keeps entity metadata with each passage and never mixes different articles.
-func Split(articles []Article) []Chunk {
-	const maxRunes = 460
-	var chunks []Chunk
-	for _, article := range articles {
-		var units []string
-		for _, sentence := range sentences.FindAllString(article.Body, -1) {
-			runes := []rune(strings.TrimSpace(sentence))
-			for len(runes) > maxRunes {
-				units = append(units, string(runes[:maxRunes]))
-				runes = runes[maxRunes:]
-			}
-			if len(runes) > 0 {
-				units = append(units, string(runes))
-			}
-		}
-		var parts []string
-		var count int
-		for _, unit := range units {
-			length := utf8.RuneCountInString(unit)
-			if len(parts) > 0 && count+1+length > maxRunes {
-				chunks = append(chunks, newChunk(article, strings.Join(parts, "\n")))
-				last := parts[len(parts)-1]
-				count = utf8.RuneCountInString(last)
-				parts = parts[:0]
-				if count <= 80 && count+1+length <= maxRunes {
-					parts = append(parts, last)
-				} else {
-					count = 0
-				}
-			}
-			parts = append(parts, unit)
-			count += length + 1
-		}
-		if len(parts) > 0 {
-			chunks = append(chunks, newChunk(article, strings.Join(parts, "\n")))
-		}
-	}
-	return chunks
 }
 
 func newChunk(article Article, text string) Chunk {

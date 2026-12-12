@@ -20,6 +20,7 @@ func main() {
 		BackgroundColour:   options.NewRGB(15, 20, 23),
 		AssetServer:        &assetserver.Options{Assets: assets},
 		OnStartup:          app.startup,
+		OnDomReady:         app.startUpdater,
 		OnShutdown:         app.shutdown,
 		Bind:               []interface{}{app},
 		SingleInstanceLock: &options.SingleInstanceLock{UniqueId: "com.cnuo774.arknights-assistant"},
