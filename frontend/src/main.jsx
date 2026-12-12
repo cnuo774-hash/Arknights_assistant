@@ -4,6 +4,7 @@ import {
   ArrowUp, ArrowUpRight, BookOpen, Bot, ChevronDown, CircleHelp, Layers3, Menu, RefreshCw,
   Square, Swords, Target, X,
 } from 'lucide-react'
+import { openReference } from './bridge'
 import Conversation from './Conversation'
 import Sidebar from './Sidebar'
 import Settings from './Settings'
@@ -83,6 +84,10 @@ function App() {
           {welcome ? (
             <section className="hero layout-width">
               <h1><span>博士，</span><br />今天想查什么？</h1>
+              <a className="art-credit" href="https://web.hycdn.cn/arknights/official/pic/20210401/16b3be48c6a81b88d7ba85f9129d4244.png"
+                title="明日方舟官方画廊 · 苏醒" aria-label="查看明日方舟官方原画《苏醒》" onClick={openReference}>
+                © ARKNIGHTS <ArrowUpRight size={12} />
+              </a>
             </section>
           ) : <Conversation key={active} item={current} stream={stream} />}
           <section className="composer-area layout-width">

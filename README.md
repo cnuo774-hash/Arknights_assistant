@@ -4,6 +4,8 @@
 
 ![新建对话、知识库入口和常见问题](docs/workspace.png)
 
+首页插画为[《明日方舟》国服官网](https://ak.hypergryph.com/)画廊的[《苏醒》](https://web.hycdn.cn/arknights/official/pic/20210401/16b3be48c6a81b88d7ba85f9129d4244.png)（© ARKNIGHTS）。原图随应用打包，可离线显示。图片版权归原权利人所有。本项目为非官方攻略工具。
+
 ## 启动
 
 安装 Go 1.26、Node.js 22.12+ 与相应平台的 [Wails 系统依赖](https://v2.wails.io/docs/gettingstarted/installation/)，然后在仓库根目录执行以下命令。
