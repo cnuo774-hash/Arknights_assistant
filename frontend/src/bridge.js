@@ -5,8 +5,8 @@ export const backend = new Proxy({}, {
   },
 })
 
-export function subscribe(listener) {
-  return window.runtime?.EventsOn('chat:stream', listener) ?? (() => {})
+export function subscribe(event, listener) {
+  return window.runtime?.EventsOn(event, listener) ?? (() => {})
 }
 
 export function openReference(event) {
